@@ -198,7 +198,10 @@ def predict_cost(
     factor=1.0,
 ):
 
-    prediction = model.predict(X)
+    prediction = np.asarray(
+    model.predict(X),
+    dtype=np.float64,
+)
 
     if is_log_model(name):
 
