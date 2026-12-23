@@ -1,0 +1,97 @@
+{
+  "project": "Global Shipment Cost Prediction & Risk Intelligence",
+  "python_version": "3.12.14",
+  "platform": "macOS-27.3.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "verified_code_commit": "c5f817b803f0824ab9d64a54a3603e5489475565",
+  "random_seed": 42,
+  "packages": {
+    "numpy": "2.5.2",
+    "pandas": "3.0.5",
+    "scikit-learn": "1.9.0",
+    "xgboost": "3.4.1",
+    "scipy": "1.18.1",
+    "joblib": "1.5.3",
+    "streamlit": "1.63.0",
+    "plotly": "7.0.0",
+    "pytest": "9.2.0",
+    "shap": "0.52.0",
+    "matplotlib": "3.11.1"
+  },
+  "raw_dataset": {
+    "path": "data/SCMS_Delivery_History_Dataset.csv",
+    "bytes": 3785904,
+    "sha256": "918b992dd3e8d4b64d2a727b2c4ea607603d0c58f19484e73f7b78528c6a8673"
+  },
+  "reports": {
+    "reports/feature_sensitivity.csv": {
+      "bytes": 3166,
+      "sha256": "a14542fd627ccb150515469e399a16ba74aaaf738701d2c84b45159dccc78a4f"
+    },
+    "reports/risk_reference.csv": {
+      "bytes": 256366,
+      "sha256": "7dec6a6608dfff02c9b36cefbc051c96508f8df021121b9a5bc1e7a92bd21c7c"
+    },
+    "reports/risk_sensitivity.csv": {
+      "bytes": 4488,
+      "sha256": "121ceac3bf8fb9b4fb26cdfdbdb0914bd3e8943d4dd0f0d85cbc8e6af8fe21f3"
+    },
+    "reports/risk_summary.csv": {
+      "bytes": 1247,
+      "sha256": "ab1b67ea81f1d0d362c47384c42b2c839ef3e3c6f1a430c5ced57a4f4a77e324"
+    },
+    "reports/shap_global_importance.csv": {
+      "bytes": 9103,
+      "sha256": "31dcf9e34b4681c2884805431159a716cc7b8ffd6a3c044f3a4e356d0ff89332"
+    },
+    "reports/shap_local_explanations.csv": {
+      "bytes": 2432569,
+      "sha256": "13187f4fb82a846e622dcef5518f8792e72133634a22182211d0fbae37186685"
+    },
+    "reports/shap_verification.csv": {
+      "bytes": 383,
+      "sha256": "183a361d3cca2bf9bc7c796b1d9b46b8f776819b6618d24d1c64d1e7918643e8"
+    },
+    "reports/shipment_risk_scores.csv": {
+      "bytes": 2308108,
+      "sha256": "62bed73f65fe40018ecac2f1dbb39228ca4a5f6d5f477d64a799c139f66e0d9b"
+    },
+    "reports/split_manifest.csv": {
+      "bytes": 701040,
+      "sha256": "86ca380ad305d4f802573097fc3549967efbcffc7c12688539eaa117ab3b7221"
+    },
+    "reports/test_predictions.csv": {
+      "bytes": 1665813,
+      "sha256": "a847ec25da1d81eabf5c601c9375c740718fc12acf8bf1e3a1e287afca5f2643"
+    },
+    "reports/test_results.csv": {
+      "bytes": 1012,
+      "sha256": "49453570284d21005f1bad6ee031bcae741fae0b716af691c91456ed4f9b9ac7"
+    },
+    "reports/validation_results.csv": {
+      "bytes": 5194,
+      "sha256": "a4cf91cfdd3552085dee656aac55f6a1a99ce177de99010b5e8de8e1f2ed5148"
+    }
+  },
+  "test_verification": {
+    "passed": 67,
+    "failed": 0,
+    "reported_runtime_seconds": 16.37
+  },
+  "clean_environment_verification": {
+    "environment": "shipment-verify",
+    "python_version": "3.12.16",
+    "platform": "macOS-27.3.1-arm64-arm-64bit",
+    "architecture": "arm64",
+    "tests_passed": 67,
+    "tests_failed": 0,
+    "runtime_seconds": 19.74,
+    "native_dependency": "llvm-openmp",
+    "xgboost_version": "3.4.1",
+    "dependency_snapshot": "requirements-lock.txt",
+    "dependency_count": 60,
+    "dependency_check": "No broken requirements found.",
+    "verification_scope": "Clean Python environment installation and automated tests using existing project artifacts",
+    "full_report_regeneration_verified": false
+  }
+}

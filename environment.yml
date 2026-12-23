@@ -1,0 +1,11 @@
+name: shipment-intelligence
+
+channels:
+  - conda-forge
+
+dependencies:
+  - python=3.12
+  - pip
+  - llvm-openmp
+  - pip:
+      - -r requirements.txt
