@@ -1,1018 +1,1027 @@
-import streamlit as st
+"""Audited shipment cost and risk intelligence dashboard."""
+
+from pathlib import Path
+
+import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
-from pathlib import Path
+import streamlit as st
 
 
-# ============================================================
-# PAGE CONFIGURATION
-# ============================================================
+ROOT = Path(__file__).resolve().parents[1]
+REPORTS = ROOT / "reports"
+
+SCENARIOS = {
+    "Random holdout": "random",
+    "Purchase order grouped": "purchase_order_grouped",
+    "Project grouped": "project_grouped",
+    "Temporal holdout": "temporal",
+}
+
+RISK_ORDER = ["Low", "Medium", "High", "Critical"]
+
+RISK_COLORS = {
+    "Low": "#2E9D78",
+    "Medium": "#D4B44C",
+    "High": "#E58B42",
+    "Critical": "#D95359",
+}
+
+SHIPMENT_ID = "ASN/DN #"
 
 st.set_page_config(
-    page_title="Shipment Cost Decision Intelligence",
+    page_title="Global Shipment Intelligence",
     page_icon="🚚",
-    layout="wide"
-)
-
-
-# ============================================================
-# CUSTOM CSS
-# ============================================================
-
-st.markdown(
-    """
-    <style>
-
-    .main-title {
-        font-size: 48px;
-        font-weight: 800;
-        margin-bottom: 0px;
-    }
-
-    .subtitle {
-        font-size: 20px;
-        color: #B8B8B8;
-        margin-bottom: 30px;
-    }
-
-    .section-title {
-        font-size: 32px;
-        font-weight: 700;
-        margin-top: 30px;
-        margin-bottom: 20px;
-    }
-
-    .insight-box {
-        background-color: #1E293B;
-        padding: 20px;
-        border-radius: 10px;
-        border-left: 5px solid #38BDF8;
-        margin-bottom: 15px;
-    }
-
-
-    /* =========================================================
-   FILTER MULTISELECT - PREMIUM DARK BLUE STYLE
-   ========================================================= */
-
-/* Selected filter chips */
-[data-baseweb="tag"] {
-    background-color: #223142 !important;
-    border: 1px solid #31536F !important;
-    border-radius: 10px !important;
-}
-
-/* Text inside selected chips */
-[data-baseweb="tag"] span {
-    color: #D6E2EC !important;
-    font-weight: 500 !important;
-}
-
-/* Remove / X icon */
-[data-baseweb="tag"] svg {
-    fill: #AFC3D4 !important;
-}
-
-/* Hover effect */
-[data-baseweb="tag"]:hover {
-    background-color: #2A3E52 !important;
-    border-color: #4C7FA3 !important;
-}
-
-/* Multiselect input container */
-[data-baseweb="select"] > div {
-    background-color: #121A23 !important;
-    border: 1px solid #263B4D !important;
-    border-radius: 14px !important;
-}
-
-/* =========================================================
-   COMPACT FILTER MULTISELECT
-   ========================================================= */
-
-/* Reduce overall multiselect height */
-[data-baseweb="select"] > div {
-    min-height: 48px !important;
-    padding: 6px 10px !important;
-}
-
-/* Make selected chips more compact */
-[data-baseweb="tag"] {
-    margin: 3px !important;
-    padding: 3px 8px !important;
-}
-
-/* Reduce spacing inside the value container */
-[data-baseweb="select"] [class*="valueContainer"] {
-    gap: 4px !important;
-}
-
-    </style>
-    """,
-    unsafe_allow_html=True
-)
-
-# ============================================================
-# LOAD DATA
-# ============================================================
-
-DATA_PATH = (
-    Path(__file__).parent
-    / "data"
-    / "shipment_decision_data.csv"
+    layout="wide",
 )
 
 
 @st.cache_data
-def load_data():
-
-    df = pd.read_csv(DATA_PATH)
-
-    df.columns = df.columns.str.strip()
-
-    return df
-
-priority_levels = [
-    "Low Priority",
-    "Medium Priority",
-    "High Priority",
-    "Critical Priority"
-]
+def load_report(name, modified_ns):
+    return pd.read_csv(REPORTS / name)
 
 
-try:
-    df = load_data()
+def report(name):
+    path = REPORTS / name
 
-except FileNotFoundError:
+    if not path.exists():
+        st.error(f"Required report missing: {name}")
+        st.code(
+            "python -m src.benchmark\n"
+            "python -m src.sensitivity\n"
+            "python -m src.risk\n"
+            "python -m src.explainability"
+        )
+        st.stop()
 
-    st.error("Dashboard dataset not found.")
-
-    st.write("Expected file location:")
-
-    st.code(
-        "dashboard/data/shipment_decision_dashboard.csv"
+    return load_report(
+        name, path.stat().st_mtime_ns
     )
 
-    st.stop()
 
-# ============================================================
-# CREATE DECISION PRIORITY
-# ============================================================
+def money(value):
+    return f"${value:,.2f}"
 
-# Clean column names
-df.columns = df.columns.str.strip()
 
-# Convert Actual Logistics Cost to numeric
-df["Actual Logistics Cost (USD)"] = pd.to_numeric(
-    df["Actual Logistics Cost (USD)"],
-    errors="coerce"
+def compact_money(value):
+    if abs(value) >= 1_000_000:
+        return f"${value / 1_000_000:,.2f}M"
+
+    if abs(value) >= 1_000:
+        return f"${value / 1_000:,.2f}K"
+
+    return money(value)
+
+
+def percentage(value):
+    return f"{value:.2f}%"
+
+
+def chart(fig):
+    fig.update_layout(
+        margin=dict(l=20, r=20, t=45, b=20),
+        legend_title_text="",
+    )
+    st.plotly_chart(
+        fig,
+        use_container_width=True,
+    )
+
+
+def download(df, filename, key):
+    st.download_button(
+        "Download CSV",
+        data=df.to_csv(index=False).encode("utf-8"),
+        file_name=filename,
+        mime="text/csv",
+        key=key,
+    )
+
+
+risk_all = report("shipment_risk_scores.csv")
+risk_summary = report("risk_summary.csv")
+test_results = report("test_results.csv")
+validation_results = report("validation_results.csv")
+shap_global = report("shap_global_importance.csv")
+shap_local = report("shap_local_explanations.csv")
+shap_verification = report("shap_verification.csv")
+feature_sensitivity = report("feature_sensitivity.csv")
+risk_sensitivity = report("risk_sensitivity.csv")
+
+
+st.sidebar.title("Shipment Intelligence")
+
+scenario_label = st.sidebar.selectbox(
+    "Evaluation scenario",
+    list(SCENARIOS),
 )
 
-# Calculate quartiles
-q1 = df["Actual Logistics Cost (USD)"].quantile(0.25)
-q2 = df["Actual Logistics Cost (USD)"].quantile(0.50)
-q3 = df["Actual Logistics Cost (USD)"].quantile(0.75)
-
-
-def assign_priority(cost):
-
-    if pd.isna(cost):
-        return "Unknown"
-
-    elif cost <= q1:
-        return "Low Priority"
-
-    elif cost <= q2:
-        return "Medium Priority"
-
-    elif cost <= q3:
-        return "High Priority"
-
-    else:
-        return "Critical Priority"
-
-
-# Create Decision Priority column
-df["Decision Priority Level"] = df["Actual Logistics Cost (USD)"].apply(assign_priority)
-
-# ============================================================
-# DATA PREPARATION
-# ============================================================
-
-numeric_columns = [
-    "Weight Numeric",
-    "Line Item Quantity",
-    "Line Item Value",
-    "Actual Logistics Cost (USD)",
-    "Predicted Logistics Cost (USD)",
-    "Prediction Error (USD)",
-    "Absolute Error (USD)",
-    "Positive Cost Deviation (USD)",
-    "Actual Cost per KG",
-    "Predicted Cost per KG",
-    "Robust Decision Priority Score"
-]
-
-for column in numeric_columns:
-
-    if column in df.columns:
-
-        df[column] = pd.to_numeric(
-            df[column],
-            errors="coerce"
-        )
-
-# ============================================================
-# SIDEBAR FILTERS
-# ============================================================
-
-st.sidebar.header("⚙️ Decision Filters")
-
-st.sidebar.markdown(
-    "Filter the shipment portfolio to investigate specific risk areas."
-)
-
-# Country Filter
-selected_countries = st.sidebar.multiselect(
-    "🌍 Country",
-    options=sorted(df["Country"].unique()),
-    default=[]
-)
-
-# Shipment Mode Filter
-selected_modes = st.sidebar.multiselect(
-    "🚢 Shipment Mode",
-    options=sorted(df["Shipment Mode"].dropna().astype(str).unique()),
-    default=[]
-)
-
-selected_priorities = st.sidebar.multiselect(
-    "🎯 Decision Priority",
-    options=sorted(df["Decision Priority Level"].dropna().astype(str).unique()),
-    default=[]
-)
-
-# ============================================================
-# APPLY FILTERS
-# ============================================================
-
-filtered_df = df.copy()
-
-# Filter by Country only if selected
-if selected_countries:
-    filtered_df = filtered_df[
-        filtered_df["Country"].isin(selected_countries)
-    ]
-
-# Filter by Shipment Mode only if selected
-if selected_modes:
-    filtered_df = filtered_df[
-        filtered_df["Shipment Mode"].isin(selected_modes)
-    ]
-
-# Filter by Decision Priority only if selected
-if selected_priorities:
-    filtered_df = filtered_df[
-        filtered_df["Decision Priority"].isin(selected_priorities)
-    ]
-
-# ============================================================
-# HEADER
-# ============================================================
-
-st.markdown(
-    '<div class="main-title">🚚 Shipment Cost Decision Intelligence</div>',
-    unsafe_allow_html=True
-)
-
-st.markdown(
-    """
-    <div class="subtitle">
-    Predicting logistics costs, detecting inefficient shipments,
-    and prioritizing shipments requiring investigation.
-    </div>
-    """,
-    unsafe_allow_html=True
-)
-
-st.divider()
-
-
-# ============================================================
-# EXECUTIVE DECISION OVERVIEW
-# ============================================================
-
-st.markdown(
-    '<div class="section-title">📊 Executive Decision Overview</div>',
-    unsafe_allow_html=True
-)
-
-
-total_shipments = len(filtered_df)
-
-critical_shipments = len(
-    filtered_df[
-        filtered_df["Decision Priority Level"]
-        == "Critical Priority"
-    ]
-)
-
-high_priority_shipments = len(
-    filtered_df[
-        filtered_df["Decision Priority Level"]
-        == "High Priority"
-    ]
-)
-
-investigation_gap = (
-    filtered_df[
-        "Positive Cost Deviation (USD)"
-    ].sum()
-)
-
-
-col1, col2, col3, col4 = st.columns(4)
-
-col1.metric(
-    "Total Shipments",
-    f"{total_shipments:,}"
-)
-
-col2.metric(
-    "🔴 Critical Priority",
-    f"{critical_shipments:,}"
-)
-
-col3.metric(
-    "🟠 High Priority",
-    f"{high_priority_shipments:,}"
-)
-
-col4.metric(
-    "💰 Investigation Gap",
-    f"${investigation_gap:,.0f}"
-)
-
-
-st.divider()
-
-
-# ============================================================
-# RISK & PRIORITY DISTRIBUTION
-# ============================================================
-
-st.markdown(
-    '<div class="section-title">🎯 Shipment Risk & Decision Prioritization</div>',
-    unsafe_allow_html=True
-)
-
-
-chart_col1, chart_col2 = st.columns(2)
-
-
-# ------------------------------------------------------------
-# PRIORITY DISTRIBUTION
-# ------------------------------------------------------------
-
-priority_counts = (
-    filtered_df[
-        "Decision Priority Level"
-    ]
-    .value_counts()
-    .reindex(priority_levels)
-    .fillna(0)
-    .reset_index()
-)
-
-priority_counts.columns = [
-    "Decision Priority",
-    "Number of Shipments"
-]
-
-
-priority_colors = {
-    "Low Priority": "#4C78A8",
-    "Medium Priority": "#F2C300",
-    "High Priority": "#F58518",
-    "Critical Priority": "#E45756"
-}
-
-
-fig_priority = px.bar(
-    priority_counts,
-    x="Decision Priority",
-    y="Number of Shipments",
-    color="Decision Priority",
-    text="Number of Shipments",
-    color_discrete_map=priority_colors
-)
-
-fig_priority.update_layout(
-    showlegend=False,
-    template="plotly_dark",
-    title="Shipment Decision Priority Distribution",
-    xaxis_title="",
-    yaxis_title="Number of Shipments",
-    height=450
-)
-
-fig_priority.update_traces(
-    textposition="outside"
-)
-
-
-chart_col1.plotly_chart(
-    fig_priority,
-    use_container_width=True
-)
-
-
-# ------------------------------------------------------------
-# COST RISK DISTRIBUTION
-# ------------------------------------------------------------
-
-risk_counts = (
-    filtered_df[
-        "Cost Risk Category"
-    ]
-    .value_counts()
-    .reset_index()
-)
-
-risk_counts.columns = [
-    "Cost Risk Category",
-    "Number of Shipments"
-]
-
-
-risk_colors = {
-    "Normal": "#3FBF7F",
-    "Cost Inefficient": "#F5A623",
-    "High Cost Shipment": "#F58518",
-    "Critical: High Cost + Inefficient": "#E45756"
-}
-
-
-fig_risk = px.pie(
-    risk_counts,
-    names="Cost Risk Category",
-    values="Number of Shipments",
-    hole=0.45,
-    color="Cost Risk Category",
-    color_discrete_map=risk_colors
-)
-
-fig_risk.update_layout(
-    template="plotly_dark",
-    title="Cost Risk Category Distribution",
-    height=450
-)
-
-
-chart_col2.plotly_chart(
-    fig_risk,
-    use_container_width=True
-)
-
-
-st.divider()
-
-
-# ============================================================
-# PRIORITY INVESTIGATION TABLE
-# ============================================================
-
-st.markdown(
-    '<div class="section-title">🚨 Priority Investigation Center</div>',
-    unsafe_allow_html=True
-)
-
-st.write(
-    "Shipments ranked by decision priority and potential logistics cost deviation."
-)
-
-
-priority_rank = {
-    "Critical Priority": 4,
-    "High Priority": 3,
-    "Medium Priority": 2,
-    "Low Priority": 1
-}
-
-
-investigation_df = filtered_df.copy()
-
-investigation_df["Priority Rank"] = (
-    investigation_df[
-        "Decision Priority Level"
-    ].map(priority_rank)
-)
-
-
-investigation_df = investigation_df.sort_values(
-    by=[
-        "Priority Rank",
-        "Robust Decision Priority Score",
-        "Positive Cost Deviation (USD)"
+scenario = SCENARIOS[scenario_label]
+
+page = st.sidebar.radio(
+    "Navigation",
+    [
+        "Executive Overview",
+        "Model Evaluation",
+        "Risk Intelligence",
+        "Shipment Investigation",
+        "SHAP Explainability",
+        "Sensitivity & Methodology",
     ],
-    ascending=[
-        False,
-        False,
-        False
-    ]
+)
+
+st.sidebar.divider()
+
+st.sidebar.caption(
+    "Historical SCMS shipment data | 2007–2015"
+)
+
+st.sidebar.caption(
+    "Research and decision-support prototype"
 )
 
 
-table_columns = [
-    "Shipment ID",
-    "Country",
-    "Shipment Mode",
-    "Product Group",
-    "Weight Numeric",
-    "Actual Logistics Cost (USD)",
-    "Predicted Logistics Cost (USD)",
-    "Positive Cost Deviation (USD)",
-    "Cost Risk Category",
-    "Robust Decision Priority Score",
-    "Decision Priority Level"
-]
+def subset(df):
+    return df.loc[
+        df["Scenario"].eq(scenario)
+    ].copy()
 
 
-available_table_columns = [
-    column
-    for column in table_columns
-    if column in investigation_df.columns
-]
+risk = subset(risk_all)
 
+summary = subset(risk_summary).iloc[0]
 
-st.dataframe(
-    investigation_df[
-        available_table_columns
-    ],
-    use_container_width=True,
-    height=500
-)
+metrics = subset(test_results).iloc[0]
 
+global_shap = subset(shap_global)
 
-st.divider()
+local_shap = subset(shap_local)
 
-
-# ============================================================
-# GEOGRAPHICAL & OPERATIONAL RISK ANALYSIS
-# ============================================================
-
-st.markdown(
-    '<div class="section-title">🌍 Geographic & Operational Risk Analysis</div>',
-    unsafe_allow_html=True
-)
-
-
-analysis_col1, analysis_col2 = st.columns(2)
-
-
-# ------------------------------------------------------------
-# COUNTRY ANALYSIS
-# ------------------------------------------------------------
-
-country_analysis = (
-    filtered_df
-    .groupby("Country")
-    .agg(
-        Shipments=(
-            "Shipment ID",
-            "count"
-        ),
-        Investigation_Gap=(
-            "Positive Cost Deviation (USD)",
-            "sum"
-        )
-    )
-    .reset_index()
-)
-
-
-country_analysis = country_analysis.sort_values(
-    "Investigation_Gap",
-    ascending=False
-).head(10)
-
-
-fig_country = px.bar(
-    country_analysis,
-    x="Investigation_Gap",
-    y="Country",
-    orientation="h",
-    text="Investigation_Gap",
-    title="Top Countries by Investigation Gap"
-)
-
-fig_country.update_layout(
-    template="plotly_dark",
-    height=500,
-    xaxis_title="Positive Cost Deviation (USD)",
-    yaxis_title=""
-)
-
-fig_country.update_traces(
-    texttemplate="$%{text:,.0f}",
-    textposition="outside"
-)
-
-
-analysis_col1.plotly_chart(
-    fig_country,
-    use_container_width=True
-)
-
-
-# ------------------------------------------------------------
-# SHIPMENT MODE ANALYSIS
-# ------------------------------------------------------------
-
-mode_analysis = (
-    filtered_df
-    .groupby("Shipment Mode")
-    .agg(
-        Shipments=(
-            "Shipment ID",
-            "count"
-        ),
-        Investigation_Gap=(
-            "Positive Cost Deviation (USD)",
-            "sum"
-        ),
-        Average_Actual_Cost=(
-            "Actual Logistics Cost (USD)",
-            "mean"
-        )
-    )
-    .reset_index()
-)
-
-
-fig_mode = px.bar(
-    mode_analysis,
-    x="Shipment Mode",
-    y="Investigation_Gap",
-    color="Shipment Mode",
-    text="Investigation_Gap",
-    title="Investigation Gap by Shipment Mode"
-)
-
-fig_mode.update_layout(
-    template="plotly_dark",
-    showlegend=False,
-    height=500,
-    xaxis_title="Shipment Mode",
-    yaxis_title="Positive Cost Deviation (USD)"
-)
-
-fig_mode.update_traces(
-    texttemplate="$%{text:,.0f}",
-    textposition="outside"
-)
-
-
-analysis_col2.plotly_chart(
-    fig_mode,
-    use_container_width=True
-)
-
-
-st.divider()
-
-
-# ============================================================
-# ACTUAL VS PREDICTED COST
-# ============================================================
-
-st.markdown(
-    '<div class="section-title">📈 Actual vs Predicted Logistics Cost</div>',
-    unsafe_allow_html=True
-)
-
-
-scatter_df = filtered_df.dropna(
-    subset=[
-        "Actual Logistics Cost (USD)",
-        "Predicted Logistics Cost (USD)"
-    ]
-)
-
-
-fig_scatter = px.scatter(
-    scatter_df,
-    x="Actual Logistics Cost (USD)",
-    y="Predicted Logistics Cost (USD)",
-    color="Decision Priority Level",
-    hover_data=[
-        "Shipment ID",
-        "Country",
-        "Shipment Mode"
-    ],
-    title="Model Prediction vs Actual Logistics Cost"
-)
-
-
-max_cost = max(
-    scatter_df[
-        "Actual Logistics Cost (USD)"
-    ].max(),
-
-    scatter_df[
-        "Predicted Logistics Cost (USD)"
-    ].max()
-)
-
-
-fig_scatter.add_trace(
-
-    go.Scatter(
-
-        x=[0, max_cost],
-
-        y=[0, max_cost],
-
-        mode="lines",
-
-        name="Perfect Prediction",
-
-        line=dict(
-            dash="dash"
-        )
-
-    )
-
-)
-
-
-fig_scatter.update_layout(
-    template="plotly_dark",
-    height=600
-)
-
-
-st.plotly_chart(
-    fig_scatter,
-    use_container_width=True
-)
-
+st.title("Global Shipment Cost & Risk Intelligence")
 
 st.caption(
-    "Shipments above the diagonal line have higher predicted costs than actual costs. "
-    "Shipments below the line have actual costs exceeding model predictions."
+    f"{scenario_label} | "
+    f"{summary['Selected Model']} | "
+    f"{len(risk):,} held-out shipments"
 )
-
-
-st.divider()
-
-
-# ============================================================
-# TOP COST DEVIATION SHIPMENTS
-# ============================================================
-
-st.markdown(
-    '<div class="section-title">🔥 Top Cost Deviation Shipments</div>',
-    unsafe_allow_html=True
-)
-
-
-top_deviation_df = (
-    filtered_df
-    .sort_values(
-        "Positive Cost Deviation (USD)",
-        ascending=False
-    )
-    .head(15)
-)
-
-
-fig_deviation = px.bar(
-    top_deviation_df,
-    x="Shipment ID",
-    y="Positive Cost Deviation (USD)",
-    color="Decision Priority Level",
-    hover_data=[
-        "Country",
-        "Shipment Mode",
-        "Actual Logistics Cost (USD)",
-        "Predicted Logistics Cost (USD)"
-    ],
-    title="Top 15 Shipments Requiring Cost Investigation"
-)
-
-
-fig_deviation.update_layout(
-    template="plotly_dark",
-    height=600,
-    xaxis_title="Shipment ID",
-    yaxis_title="Positive Cost Deviation (USD)"
-)
-
-
-st.plotly_chart(
-    fig_deviation,
-    use_container_width=True
-)
-
-
-st.divider()
-
-
-# ============================================================
-# MODEL PERFORMANCE
-# ============================================================
-
-st.markdown(
-    '<div class="section-title">🧠 Predictive Model Performance</div>',
-    unsafe_allow_html=True
-)
-
-
-MODEL_R2 = 0.7236
-MODEL_MAE = 3618.26
-MODEL_RMSE = 7581.42
-
-
-model_col1, model_col2, model_col3 = st.columns(3)
-
-
-model_col1.metric(
-    "Model R² Score",
-    f"{MODEL_R2:.4f}"
-)
-
-model_col2.metric(
-    "Model MAE",
-    f"${MODEL_MAE:,.0f}"
-)
-
-model_col3.metric(
-    "Model RMSE",
-    f"${MODEL_RMSE:,.0f}"
-)
-
 
 st.info(
-    """
-    The predictive model explains approximately 72% of the variation in logistics cost.
-    Prediction outputs are not treated as final decisions—instead, they are integrated
-    into a risk-based prioritization framework to identify shipments requiring investigation.
-    """
+    "Retrospective analysis of historical shipments. "
+    "Positive deviations are investigation indicators, "
+    "not confirmed overpayments or realized savings."
 )
 
 
-st.divider()
+# ==========================================================
+# EXECUTIVE OVERVIEW
+# ==========================================================
 
+if page == "Executive Overview":
 
-# ============================================================
-# DECISION INTELLIGENCE INSIGHTS
-# ============================================================
+    st.header("Executive overview")
 
-st.markdown(
-    '<div class="section-title">💡 Decision Intelligence Recommendations</div>',
-    unsafe_allow_html=True
-)
+    a, b, c = st.columns(3)
 
-
-if total_shipments > 0:
-
-    critical_pct = (
-        critical_shipments
-        / total_shipments
-        * 100
+    a.metric(
+        "Validated historical shipments",
+        "5,991",
     )
 
-    high_pct = (
-        high_priority_shipments
-        / total_shipments
-        * 100
+    b.metric(
+        "Historical logistics expenditure",
+        "$69.78M",
     )
 
-else:
+    c.metric(
+        "Historical shipment coverage",
+        "85.22%",
+    )
 
-    critical_pct = 0
-    high_pct = 0
+    st.caption(
+        "Historical dataset totals: "
+        "5,991 eligible shipments out of 7,030. "
+        "These audited dataset-wide figures are fixed "
+        "and do not change with the scenario selector."
+    )
+
+    st.divider()
+
+    st.subheader("Selected evaluation population")
+
+    a, b, c, d = st.columns(4)
+
+    a.metric(
+        "Test shipments",
+        f"{len(risk):,}",
+    )
+
+    b.metric(
+        "Actual expenditure",
+        compact_money(summary["Actual Total"]),
+    )
+
+    c.metric(
+        "Predicted expenditure",
+        compact_money(summary["Predicted Total"]),
+    )
+
+    d.metric(
+        "Positive deviations",
+        compact_money(summary["Positive Deviation"]),
+    )
+
+    a, b, c, d = st.columns(4)
+
+    a.metric(
+        "High and critical",
+        int(summary["High and Critical"]),
+    )
+
+    b.metric(
+        "Test R²",
+        f"{metrics['R2']:.4f}",
+    )
+
+    c.metric(
+        "MAE reduction",
+        percentage(metrics["MAE Improvement (%)"]),
+    )
+
+    d.metric(
+        "Aggregate prediction error",
+        percentage(metrics["Aggregate Error (%)"]),
+    )
+
+    left, right = st.columns(2)
+
+    with left:
+
+        totals = pd.DataFrame({
+            "Measure": ["Actual", "Predicted"],
+            "USD": [
+                summary["Actual Total"],
+                summary["Predicted Total"],
+            ],
+        })
+
+        chart(px.bar(
+            totals,
+            x="Measure",
+            y="USD",
+            color="Measure",
+            title="Actual versus predicted expenditure",
+        ))
+
+    with right:
+
+        counts = pd.DataFrame({
+            "Category": RISK_ORDER,
+            "Shipments": [
+                int(summary[k])
+                for k in RISK_ORDER
+            ],
+        })
+
+        chart(px.pie(
+            counts,
+            names="Category",
+            values="Shipments",
+            color="Category",
+            color_discrete_map=RISK_COLORS,
+            hole=0.55,
+            title="Investigation priority distribution",
+        ))
+
+    priority_share = (
+        100 * summary["High and Critical"]
+        / summary["Shipments"]
+    )
+
+    deviation_share = (
+        100 * summary["Priority Positive Deviation"]
+        / summary["Positive Deviation"]
+        if summary["Positive Deviation"] > 0
+        else 0
+    )
+
+    st.subheader("Investigation concentration")
+
+    a, b, c = st.columns(3)
+
+    a.metric(
+        "Share of shipments prioritized",
+        percentage(priority_share),
+    )
+
+    b.metric(
+        "Share of positive deviations captured",
+        percentage(deviation_share),
+    )
+
+    c.metric(
+        "Priority positive deviations",
+        compact_money(
+            summary["Priority Positive Deviation"]
+        ),
+    )
+
+    st.caption("Share of shipments prioritized")
+    st.progress(float(priority_share / 100))
+
+    st.caption("Share of positive deviations captured")
+    st.progress(float(deviation_share / 100))
+
+    country = (
+        risk.groupby("Country", as_index=False)
+        .agg({
+            "Actual Cost": "sum",
+            "Positive Deviation": "sum",
+        })
+        .nlargest(15, "Actual Cost")
+    )
+
+    chart(px.bar(
+        country,
+        x="Country",
+        y=["Actual Cost", "Positive Deviation"],
+        barmode="group",
+        title="Top countries by actual expenditure",
+    ))
 
 
-top_country = (
-    country_analysis.iloc[0]["Country"]
-    if len(country_analysis) > 0
-    else "N/A"
-)
+# ==========================================================
+# MODEL EVALUATION
+# ==========================================================
+
+elif page == "Model Evaluation":
+
+    st.header("Model evaluation")
+
+    a, b, c, d = st.columns(4)
+
+    a.metric("MAE", money(metrics["MAE"]))
+    b.metric("RMSE", money(metrics["RMSE"]))
+    c.metric("R²", f"{metrics['R2']:.4f}")
+    d.metric("WAPE", percentage(metrics["WAPE"]))
+
+    st.write(
+        "Models were selected using validation MAE. "
+        "Held-out test results evaluate the selected "
+        "configuration for each scenario."
+    )
+
+    validation = subset(
+        validation_results
+    ).sort_values("MAE")
+
+    chart(px.bar(
+        validation,
+        x="Model",
+        y="MAE",
+        color="Model",
+        title="Validation MAE by model configuration",
+    ))
+
+    st.dataframe(
+        validation[[
+            "Model", "Training Records",
+            "Validation Records", "MAE",
+            "RMSE", "R2", "WAPE", "Bias",
+        ]],
+        hide_index=True,
+        use_container_width=True,
+    )
+
+    st.subheader("Generalization across four scenarios")
+
+    chart(px.bar(
+        test_results,
+        x="Scenario",
+        y=["Baseline MAE", "MAE"],
+        barmode="group",
+        title="Median baseline versus selected model",
+    ))
+
+    st.dataframe(
+        test_results[[
+            "Scenario", "Selected Model",
+            "Test Records", "MAE", "RMSE",
+            "R2", "WAPE", "MAE Improvement (%)",
+            "Bias", "Aggregate Error (%)",
+        ]],
+        hide_index=True,
+        use_container_width=True,
+    )
+
+    left, right = st.columns(2)
+
+    with left:
+
+        fig = px.scatter(
+            risk,
+            x="Actual Cost",
+            y="Predicted Cost",
+            color="Risk Category",
+            color_discrete_map=RISK_COLORS,
+            hover_data=[SHIPMENT_ID],
+            title="Actual versus predicted shipment cost",
+        )
+
+        upper = float(
+            risk[[
+                "Actual Cost", "Predicted Cost"
+            ]].max().max()
+        )
+
+        fig.add_trace(go.Scatter(
+            x=[0, upper],
+            y=[0, upper],
+            mode="lines",
+            name="Perfect prediction",
+            line=dict(dash="dash", color="gray"),
+        ))
+
+        chart(fig)
+
+    with right:
+
+        chart(px.histogram(
+            risk,
+            x="Residual",
+            nbins=50,
+            title="Residual distribution",
+        ))
+
+    st.caption(
+        "Residual = actual minus predicted. "
+        "Reported model bias = predicted minus actual. "
+        "Negative bias indicates underprediction."
+    )
+
+    st.warning(
+        "Project-grouped and temporal results are weaker "
+        "than random-holdout results. Performance on "
+        "future real-world shipments is not established."
+    )
 
 
-top_country_gap = (
-    country_analysis.iloc[0]["Investigation_Gap"]
-    if len(country_analysis) > 0
-    else 0
-)
+# ==========================================================
+# RISK INTELLIGENCE
+# ==========================================================
+
+elif page == "Risk Intelligence":
+
+    st.header("Risk intelligence")
+
+    st.caption(
+        "Risk score = 30% cost percentile + "
+        "30% cost/kg percentile + "
+        "40% positive deviation percentile."
+    )
+
+    a, b, c = st.columns(3)
+
+    categories = a.multiselect(
+        "Investigation category",
+        RISK_ORDER,
+        default=RISK_ORDER,
+    )
+
+    countries = b.multiselect(
+        "Country",
+        sorted(risk["Country"].dropna().unique()),
+    )
+
+    modes = c.multiselect(
+        "Shipment mode",
+        sorted(risk["Shipment Mode"].dropna().unique()),
+    )
+
+    minimum_score = st.slider(
+        "Minimum risk score",
+        min_value=0.0,
+        max_value=1.0,
+        value=0.0,
+        step=0.05,
+    )
+
+    filtered = risk.loc[
+        risk["Risk Category"].isin(categories)
+        & risk["Risk Score"].ge(minimum_score)
+    ].copy()
+
+    if countries:
+        filtered = filtered.loc[
+            filtered["Country"].isin(countries)
+        ]
+
+    if modes:
+        filtered = filtered.loc[
+            filtered["Shipment Mode"].isin(modes)
+        ]
+
+    filtered = filtered.sort_values(
+        "Priority Rank"
+    )
+
+    a, b, c = st.columns(3)
+
+    a.metric("Filtered shipments", len(filtered))
+
+    b.metric(
+        "Actual expenditure",
+        compact_money(filtered["Actual Cost"].sum()),
+    )
+
+    c.metric(
+        "Positive deviations",
+        compact_money(
+            filtered["Positive Deviation"].sum()
+        ),
+    )
+
+    if filtered.empty:
+        st.warning("No shipments match these filters.")
+        st.stop()
+
+    chart(px.scatter(
+        filtered,
+        x="Actual Cost",
+        y="Cost per Kg",
+        color="Risk Category",
+        color_discrete_map=RISK_COLORS,
+        hover_data=[
+            SHIPMENT_ID,
+            "Country",
+            "Positive Deviation",
+            "Risk Score",
+        ],
+        title="Cost exposure and cost efficiency",
+    ))
+
+    st.subheader("Ranked investigation queue")
+
+    columns = [
+        "Priority Rank",
+        SHIPMENT_ID,
+        "Country",
+        "Shipment Mode",
+        "Actual Cost",
+        "Predicted Cost",
+        "Positive Deviation",
+        "Cost per Kg",
+        "Risk Score",
+        "Risk Category",
+    ]
+
+    st.dataframe(
+        filtered[columns],
+        hide_index=True,
+        use_container_width=True,
+    )
+
+    download(
+        filtered,
+        f"{scenario}_investigation_queue.csv",
+        "risk_download",
+    )
+
+    st.caption(
+        "Priority ranks and percentiles are calculated "
+        "against the original scenario reference, "
+        "not recalculated after filtering."
+    )
 
 
-recommendation_col1, recommendation_col2 = st.columns(2)
+# ==========================================================
+# SHIPMENT INVESTIGATION
+# ==========================================================
+
+elif page == "Shipment Investigation":
+
+    st.header("Individual shipment investigation")
+
+    ranked = risk.sort_values("Priority Rank")
+
+    selected = st.selectbox(
+        "Shipment identifier",
+        ranked[SHIPMENT_ID].tolist(),
+    )
+
+    row = ranked.loc[
+        ranked[SHIPMENT_ID].eq(selected)
+    ].iloc[0]
+
+    explanation = local_shap.loc[
+        local_shap[SHIPMENT_ID].eq(selected)
+    ].iloc[0]
+
+    a, b, c, d = st.columns(4)
+
+    a.metric(
+        "Actual cost",
+        money(row["Actual Cost"]),
+    )
+
+    b.metric(
+        "Predicted cost",
+        money(row["Predicted Cost"]),
+    )
+
+    c.metric(
+        "Positive deviation",
+        money(row["Positive Deviation"]),
+    )
+
+    d.metric(
+        "Investigation category",
+        row["Risk Category"],
+    )
+
+    a, b, c = st.columns(3)
+
+    a.metric(
+        "Risk score",
+        f"{row['Risk Score']:.4f}",
+    )
+
+    b.metric(
+        "Priority rank",
+        int(row["Priority Rank"]),
+    )
+
+    c.metric(
+        "Cost per kg",
+        money(row["Cost per Kg"]),
+    )
+
+    st.subheader("Shipment characteristics")
+
+    fields = [
+        "Country",
+        "Project Code",
+        "PO / SO #",
+        "Shipment Mode",
+        "Vendor",
+        "Vendor INCO Term",
+        "Product Group",
+        "Weight (Kilograms)",
+        "Shipment Value (USD)",
+        "Total Pack Quantity",
+        "Line Item Count",
+        "Scheduled Date Earliest",
+        "Freight Cost (USD)",
+        "Line Item Insurance (USD)",
+    ]
+
+    details = pd.DataFrame({
+        "Characteristic": fields,
+        "Value": [str(row[k]) for k in fields],
+    })
+
+    st.dataframe(
+        details,
+        hide_index=True,
+        use_container_width=True,
+    )
+
+    st.subheader("Risk score decomposition")
+
+    components = pd.DataFrame({
+        "Component": [
+            "Cost exposure",
+            "Cost per kg",
+            "Positive deviation",
+        ],
+        "Contribution": [
+            0.30 * row["Cost Percentile"],
+            0.30 * row["Efficiency Percentile"],
+            0.40 * row["Deviation Percentile"],
+        ],
+    })
+
+    chart(px.bar(
+        components,
+        x="Component",
+        y="Contribution",
+        color="Component",
+        title="Weighted risk score contributions",
+    ))
+
+    st.subheader("Local prediction explanation")
+
+    features = global_shap["Feature"].tolist()
+
+    contributions = pd.DataFrame({
+        "Feature": features,
+        "SHAP": [
+            float(explanation[f])
+            for f in features
+        ],
+    })
+
+    contributions["Magnitude"] = (
+        contributions["SHAP"].abs()
+    )
+
+    contributions["Direction"] = np.where(
+        contributions["SHAP"] >= 0,
+        "Increases model output",
+        "Decreases model output",
+    )
+
+    contributions = contributions.sort_values(
+        "Magnitude",
+        ascending=False,
+    )
+
+    output_space = explanation["Output Space"]
+
+    chart(px.bar(
+        contributions.head(12).sort_values("SHAP"),
+        x="SHAP",
+        y="Feature",
+        orientation="h",
+        color="Direction",
+        color_discrete_map={
+            "Increases model output": "#D95359",
+            "Decreases model output": "#397BB5",
+        },
+        title=f"Local SHAP contributions ({output_space})",
+    ))
+
+    a, b, c = st.columns(3)
+
+    a.metric(
+        "Base model output",
+        f"{explanation['Base Value']:.4f}",
+    )
+
+    b.metric(
+        "Raw model output",
+        f"{explanation['Raw Model Output']:.4f}",
+    )
+
+    c.metric(
+        "Final predicted cost",
+        money(explanation["Predicted Cost"]),
+    )
+
+    if output_space == "log1p(USD)":
+        st.warning(
+            "SHAP contributions are in logarithmic "
+            "output space, not individual dollar values."
+        )
+    else:
+        st.caption(
+            "SHAP contributions explain the raw "
+            "monetary model output before clipping."
+        )
+
+    st.caption(
+        "SHAP explains model predictions, "
+        "not the actual cause of a cost deviation."
+    )
+
+    download(
+        contributions,
+        f"{scenario}_{selected}_shap.csv",
+        "local_shap_download",
+    )
 
 
-with recommendation_col1:
+# ==========================================================
+# GLOBAL EXPLAINABILITY
+# ==========================================================
+
+elif page == "SHAP Explainability":
+
+    st.header("Global model explainability")
+
+    importance = global_shap.sort_values(
+        "Mean Absolute SHAP",
+        ascending=True,
+    )
+
+    space = importance["Output Space"].iloc[0]
+
+    st.caption(f"Model output space: {space}")
+
+    chart(px.bar(
+        importance,
+        x="Importance Share (%)",
+        y="Feature",
+        orientation="h",
+        title="Grouped global TreeSHAP importance",
+        height=650,
+    ))
+
+    top = importance.nlargest(
+        3, "Mean Absolute SHAP"
+    )
+
+    a, b, c = st.columns(3)
+
+    for column, (_, row) in zip(
+        [a, b, c], top.iterrows()
+    ):
+        column.metric(
+            row["Feature"],
+            percentage(row["Importance Share (%)"]),
+        )
+
+    st.dataframe(
+        global_shap.sort_values("Rank"),
+        hide_index=True,
+        use_container_width=True,
+    )
+
+    st.subheader("Feature importance across scenarios")
+
+    comparison = shap_global.loc[
+        shap_global["Feature"].isin(
+            top["Feature"]
+        )
+    ]
+
+    chart(px.bar(
+        comparison,
+        x="Scenario",
+        y="Importance Share (%)",
+        color="Feature",
+        barmode="group",
+        title="Normalized importance comparison",
+    ))
+
+    st.caption(
+        "Normalized importance shares describe "
+        "relative model reliance. Raw SHAP values "
+        "from direct and logarithmic models "
+        "are not directly comparable."
+    )
+
+    st.subheader("Numerical verification")
+
+    st.dataframe(
+        shap_verification,
+        hide_index=True,
+        use_container_width=True,
+    )
+
+    download(
+        global_shap,
+        f"{scenario}_global_shap.csv",
+        "global_shap_download",
+    )
+
+
+# ==========================================================
+# SENSITIVITY AND METHODOLOGY
+# ==========================================================
+
+elif page == "Sensitivity & Methodology":
+
+    st.header("Sensitivity and methodology")
+
+    st.subheader("Shipment weight dependency")
+
+    sensitivity = subset(feature_sensitivity)
+
+    chart(px.bar(
+        sensitivity,
+        x="Model",
+        y="MAE",
+        color="Configuration",
+        barmode="group",
+        title="Validation MAE with and without weight",
+    ))
+
+    comparison = sensitivity.pivot(
+        index="Model",
+        columns="Configuration",
+        values="MAE",
+    )
+
+    comparison["MAE Increase (%)"] = (
+        100 * (
+            comparison["Without Weight"]
+            / comparison["Full Features"] - 1
+        )
+    )
+
+    st.dataframe(
+        comparison,
+        use_container_width=True,
+    )
+
+    st.caption(
+        "Weight ablation was evaluated on validation "
+        "records from the eligible shipment population."
+    )
+
+    st.subheader("Risk weight sensitivity")
+
+    sensitivity = subset(risk_sensitivity)
+
+    chart(px.bar(
+        sensitivity,
+        x="Configuration",
+        y="High and Critical",
+        color="Configuration",
+        title="Investigation workload by risk weights",
+    ))
+
+    chart(px.bar(
+        sensitivity,
+        x="Configuration",
+        y="Priority Jaccard",
+        color="Configuration",
+        title="Priority-set stability versus default",
+    ))
+
+    st.dataframe(
+        sensitivity[[
+            "Configuration",
+            "Cost Weight",
+            "Efficiency Weight",
+            "Deviation Weight",
+            "High and Critical",
+            "Priority Jaccard",
+            "Priority Positive Deviation",
+        ]],
+        hide_index=True,
+        use_container_width=True,
+    )
+
+    st.subheader("Analytical methodology")
 
     st.markdown(
-        f"""
-        <div class="insight-box">
-
-        <h3>🚨 Immediate Investigation</h3>
-
-        <p>
-        <b>{critical_shipments:,} shipments</b> are classified as
-        Critical Priority, representing approximately
-        <b>{critical_pct:.1f}%</b> of the filtered shipment portfolio.
-
-        These shipments should receive immediate operational investigation.
-        </p>
-
-        </div>
-        """,
-        unsafe_allow_html=True
+        """
+        1. Aggregate historical line items by shipment ID.
+        2. Reconcile freight once per shipment and sum
+           insurance across all associated line items.
+        3. Validate shipment eligibility and construct
+           20 original predictive features.
+        4. Benchmark six regression configurations
+           across four validation strategies.
+        5. Select models using validation MAE.
+        6. Evaluate selected models on held-out records.
+        7. Calculate reference-based investigation scores.
+        8. Explain model outputs using native TreeSHAP.
+        """
     )
 
+    st.subheader("Mathematical definitions")
 
-with recommendation_col2:
+    st.latex(
+        r"y_i = F_i + \sum_j I_{ij}"
+    )
+
+    st.latex(
+        r"D_i = \max(0,y_i-\hat{y}_i)"
+    )
+
+    st.latex(
+        r"E_i = \frac{y_i}{W_i}"
+    )
+
+    st.latex(
+        r"R_i=0.30P(y_i)+0.30P(E_i)+0.40P(D_i)"
+    )
+
+    st.caption(
+        "Zero positive deviation receives zero "
+        "deviation-percentile contribution."
+    )
+
+    st.subheader("Limitations")
 
     st.markdown(
-        f"""
-        <div class="insight-box">
-
-        <h3>💰 Cost Recovery Opportunity</h3>
-
-        <p>
-        The filtered portfolio contains approximately
-        <b>${investigation_gap:,.0f}</b> in positive logistics cost deviation.
-
-        This represents the primary opportunity area for shipment-level
-        cost investigation and operational improvement.
-        </p>
-
-        </div>
-        """,
-        unsafe_allow_html=True
+        """
+        - Historical data does not establish current
+          logistics pricing performance.
+        - Temporal and unseen-project generalization
+          is substantially weaker than random evaluation.
+        - Availability of shipment weight at the intended
+          prediction point has not been established.
+        - Risk scores are heuristic investigation
+          priorities, not calibrated probabilities.
+        - Positive deviations include model error and
+          are not verified financial savings.
+        - Evaluation scenarios overlap; their monetary
+          totals must not be added together.
+        - SHAP explains model behavior, not causality.
+        - This dashboard displays precomputed reports;
+          it does not perform live model inference.
+        """
     )
-
-
-recommendation_col3, recommendation_col4 = st.columns(2)
-
-
-with recommendation_col3:
-
-    st.markdown(
-        f"""
-        <div class="insight-box">
-
-        <h3>🌍 Geographic Focus</h3>
-
-        <p>
-        <b>{top_country}</b> currently represents the highest investigation
-        gap among the filtered countries.
-
-        Decision-makers should investigate country-specific logistics,
-        routing, supplier, and operational factors.
-        </p>
-
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-
-with recommendation_col4:
-
-    st.markdown(
-        f"""
-        <div class="insight-box">
-
-        <h3>🎯 Resource Prioritization</h3>
-
-        <p>
-        Instead of investigating all shipments equally, operational teams
-        should prioritize the
-        <b>{critical_shipments + high_priority_shipments:,}</b>
-        High and Critical Priority shipments first.
-
-        </p>
-
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-
-# ============================================================
-# FOOTER
-# ============================================================
 
 st.divider()
 
 st.caption(
-    """
-    Shipment Cost Decision Intelligence System |
-    Machine Learning + Cost Risk Detection + Decision Prioritization
-    """
+    "Global Shipment Cost & Risk Intelligence | "
+    "Audited research prototype | "
+    "Python · XGBoost · Scikit-learn · "
+    "TreeSHAP · Streamlit"
 )
