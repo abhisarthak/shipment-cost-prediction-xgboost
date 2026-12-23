@@ -216,3 +216,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Reproducible processed datasets
+data/processed/
+
+# Reproducible model artifacts
+artifacts/models/
