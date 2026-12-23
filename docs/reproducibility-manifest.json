@@ -92,6 +92,33 @@
     "dependency_count": 60,
     "dependency_check": "No broken requirements found.",
     "verification_scope": "Clean Python environment installation and automated tests using existing project artifacts",
-    "full_report_regeneration_verified": false
+    "full_report_regeneration_verified": true
+  },
+  "end_to_end_reproduction": {
+    "source_commit": "5b976bd",
+    "workspace": "isolated Git worktree",
+    "environment": "shipment-verify",
+    "python_version": "3.12.16",
+    "architecture": "arm64",
+    "started_from_raw_data": true,
+    "existing_reports_removed": 12,
+    "reports_regenerated": 12,
+    "reports_compared": 12,
+    "reports_matched": 12,
+    "report_comparison_failures": 0,
+    "relative_tolerance": 1e-05,
+    "absolute_tolerance": 0.0001,
+    "excluded_comparison_columns": [
+      "Seconds",
+      "Runtime Seconds"
+    ],
+    "tests_passed": 67,
+    "tests_failed": 0,
+    "test_runtime_seconds": 15.3,
+    "raw_line_items": 10324,
+    "unique_shipments": 7030,
+    "eligible_shipments": 5991,
+    "total_logistics_cost_usd": 69780443.39,
+    "status": "PASSED"
   }
 }
