@@ -1,0 +1,5 @@
+Scenario,Explained Shipments,Output Space,Maximum Raw Additivity Error,Maximum Cost Reconstruction Error
+random,1199,log1p(USD),1.5934572047626716e-05,0.48851762581034563
+purchase_order_grouped,1208,USD,0.06513864826411009,0.06513864826411009
+project_grouped,887,log1p(USD),1.3500015711542801e-05,0.5538421582095907
+temporal,1203,log1p(USD),1.8244697457703296e-05,0.8264862287178403
