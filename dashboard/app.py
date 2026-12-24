@@ -8,6 +8,15 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+# Ensure repository modules are importable on Streamlit Cloud.
+import sys
+from pathlib import Path as _BootstrapPath
+
+_REPO_ROOT = _BootstrapPath(__file__).resolve().parents[1]
+
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
 from dashboard.business_workspace import render_workspace
 from dashboard.business_impact import render_impact
 
