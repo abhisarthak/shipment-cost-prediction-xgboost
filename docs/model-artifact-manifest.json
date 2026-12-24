@@ -1,0 +1,32 @@
+{
+  "python": "3.12.14",
+  "dependencies": {
+    "numpy": "2.5.2",
+    "pandas": "3.0.5",
+    "scikit-learn": "1.9.0",
+    "xgboost": "3.4.1",
+    "joblib": "1.5.3"
+  },
+  "models": [
+    {
+      "file": "artifacts/models/project_grouped.joblib",
+      "bytes": 1600473,
+      "sha256": "b3042703ab739a56753764ebf0a4993f3135d98cc320153d7ae68f55b7a8faa6"
+    },
+    {
+      "file": "artifacts/models/purchase_order_grouped.joblib",
+      "bytes": 1715591,
+      "sha256": "e3bb8564391acf10bc99c01e610081425fcf11c117b785e9d9bfdc8417dbfef5"
+    },
+    {
+      "file": "artifacts/models/random.joblib",
+      "bytes": 1639978,
+      "sha256": "07a4a365b2a227627ed0153962e495076e0ae6087a8cbdd3bf3fbeb008c75a1d"
+    },
+    {
+      "file": "artifacts/models/temporal.joblib",
+      "bytes": 1556030,
+      "sha256": "e52910e57f016021e5efdb9c2f871d5e86b96f718841aa5c81d6a970ee9147ff"
+    }
+  ]
+}

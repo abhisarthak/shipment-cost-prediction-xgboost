@@ -1,3 +1,65 @@
+<!-- BUSINESS-SOLUTION-INTRO -->
+
+# Logistics Cost Intelligence & Expenditure Review System
+
+An end-to-end decision-support prototype for shipment cost
+estimation, financial reconciliation, explainable risk
+prioritization and management impact analysis.
+
+## Business capabilities
+
+- Generate shipment cost estimates using trained XGBoost models.
+- Compare estimated and actual freight and insurance expenditure.
+- Identify shipments requiring detailed financial investigation.
+- Explain model predictions using TreeSHAP.
+- Simulate operational workload and hypothetical financial impact.
+- Export shipment reviews and business scenarios.
+
+## Verified results
+
+| Indicator | Result |
+|---|---:|
+| Raw shipment line items | 10,324 |
+| Validated shipments | 5,991 |
+| Reconciled historical expenditure | $69.78M |
+| Random holdout R2 | 0.7280 |
+| Random holdout MAE improvement | 58.39% |
+| Unseen purchase order MAE improvement | 53.24% |
+| Temporal holdout MAE improvement | 33.56% |
+| Potential detailed review workload reduction | 86.91% |
+| Positive deviations captured in priority set | 69.79% |
+| Automated tests passed locally | 119 |
+
+Review workload and deviation concentration figures refer
+to the random holdout evaluation. They do not establish
+realized financial savings.
+
+## Run the application
+
+Use Python 3.12 and the documented dependencies.
+
+```bash
+pip install -r requirements.txt
+python -m streamlit run dashboard/app.py
+```
+
+Select **Shipment Cost Workspace** for the interactive
+business workflow or **Business Impact Simulator** for
+management scenario analysis.
+
+## Documentation
+
+- [Business workflow](docs/business-workflow.md)
+- [Model artifact manifest](docs/model-artifact-manifest.json)
+- [System architecture](docs/system-architecture.md)
+- [Model evaluation](docs/model-evaluation.md)
+- [Reproducibility](docs/reproducibility.md)
+
+This is a historical research and decision-support prototype,
+not a validated contemporary freight quotation service.
+
+---
+
 # Global Shipment Cost Prediction & Risk Intelligence
 
 An end-to-end machine learning and decision-support
