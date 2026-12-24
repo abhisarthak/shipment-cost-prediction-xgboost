@@ -8,6 +8,8 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+from dashboard.business_workspace import render_workspace
+
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORTS = ROOT / "reports"
@@ -128,6 +130,7 @@ page = st.sidebar.radio(
         "Shipment Investigation",
         "SHAP Explainability",
         "Sensitivity & Methodology",
+        "Shipment Cost Workspace",
     ],
 )
 
@@ -880,6 +883,11 @@ elif page == "SHAP Explainability":
 # SENSITIVITY AND METHODOLOGY
 # ==========================================================
 
+elif page == "Shipment Cost Workspace":
+
+    render_workspace()
+
+
 elif page == "Sensitivity & Methodology":
 
     st.header("Sensitivity and methodology")
@@ -1012,8 +1020,9 @@ elif page == "Sensitivity & Methodology":
         - Evaluation scenarios overlap; their monetary
           totals must not be added together.
         - SHAP explains model behavior, not causality.
-        - This dashboard displays precomputed reports;
-          it does not perform live model inference.
+        - Analytical pages display precomputed reports.
+          The Shipment Cost Workspace performs live inference
+          using an existing historical model.
         """
     )
 
