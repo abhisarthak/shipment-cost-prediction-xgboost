@@ -221,4 +221,8 @@ __marimo__/
 data/processed/
 
 # Reproducible model artifacts
-artifacts/models/
+artifacts/models/*
+!artifacts/models/random.joblib
+!artifacts/models/purchase_order_grouped.joblib
+!artifacts/models/project_grouped.joblib
+!artifacts/models/temporal.joblib

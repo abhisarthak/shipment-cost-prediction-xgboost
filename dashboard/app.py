@@ -9,6 +9,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from dashboard.business_workspace import render_workspace
+from dashboard.business_impact import render_impact
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -131,6 +132,7 @@ page = st.sidebar.radio(
         "SHAP Explainability",
         "Sensitivity & Methodology",
         "Shipment Cost Workspace",
+        "Business Impact Simulator",
     ],
 )
 
@@ -882,6 +884,11 @@ elif page == "SHAP Explainability":
 # ==========================================================
 # SENSITIVITY AND METHODOLOGY
 # ==========================================================
+
+elif page == "Business Impact Simulator":
+
+    render_impact(scenario)
+
 
 elif page == "Shipment Cost Workspace":
 
